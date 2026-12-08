@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --site-bg: light-dark(oklch(98.5% 0.004 250), oklch(16% 0.012 255));
+  --site-card: light-dark(oklch(100% 0 0), oklch(22% 0.014 255));
+  --site-fg: light-dark(oklch(20% 0.015 255), oklch(94% 0.006 250));
+  --site-muted: light-dark(oklch(48% 0.015 255), oklch(73% 0.01 250));
+  --site-accent: light-dark(oklch(52% 0.16 255), oklch(70% 0.14 245));
+  --site-border: light-dark(oklch(88% 0.01 250), oklch(32% 0.014 255));
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background-color: var(--site-bg);
+  color: var(--site-fg);
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

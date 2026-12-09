@@ -2,12 +2,23 @@
 
 :root {
   color-scheme: light dark;
-  --site-bg: light-dark(oklch(98.5% 0.004 250), oklch(16% 0.012 255));
-  --site-card: light-dark(oklch(100% 0 0), oklch(22% 0.014 255));
-  --site-fg: light-dark(oklch(20% 0.015 255), oklch(94% 0.006 250));
-  --site-muted: light-dark(oklch(48% 0.015 255), oklch(73% 0.01 250));
-  --site-accent: light-dark(oklch(52% 0.16 255), oklch(70% 0.14 245));
-  --site-border: light-dark(oklch(88% 0.01 250), oklch(32% 0.014 255));
+  --site-bg: light-dark(oklch(98.5% 0.004 250), oklch(15% 0.012 255));
+  --site-card: light-dark(oklch(100% 0 0), oklch(21% 0.014 255));
+  --site-surface-alt: light-dark(oklch(96% 0.006 250), oklch(26% 0.015 255));
+  --site-fg: light-dark(oklch(19% 0.015 255), oklch(95% 0.006 250));
+  --site-muted: light-dark(oklch(42% 0.015 255), oklch(76% 0.01 250));
+  --site-accent: light-dark(oklch(46% 0.17 255), oklch(73% 0.14 245));
+  --site-accent-fg: light-dark(oklch(99% 0 0), oklch(15% 0.015 255));
+  --site-border: light-dark(oklch(86% 0.012 250), oklch(34% 0.015 255));
+  --site-ok-bg: light-dark(oklch(94% 0.04 150), oklch(27% 0.07 150));
+  --site-ok-fg: light-dark(oklch(31% 0.11 150), oklch(88% 0.1 150));
+  --site-ok-border: light-dark(oklch(80% 0.08 150), oklch(45% 0.09 150));
+  --site-warn-bg: light-dark(oklch(95% 0.045 80), oklch(29% 0.06 75));
+  --site-warn-fg: light-dark(oklch(35% 0.1 70), oklch(89% 0.1 80));
+  --site-warn-border: light-dark(oklch(82% 0.09 80), oklch(48% 0.09 75));
+  --site-danger-bg: light-dark(oklch(94% 0.05 25), oklch(28% 0.08 25));
+  --site-danger-fg: light-dark(oklch(37% 0.16 25), oklch(88% 0.11 25));
+  --site-danger-border: light-dark(oklch(80% 0.1 25), oklch(48% 0.12 25));
 }
 
 [data-theme="light"] {
@@ -27,6 +38,133 @@ body {
     system-ui,
     -apple-system,
     sans-serif;
+}
+
+:where(a, button, input, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+.site-card {
+  background-color: var(--site-card);
+  border-color: var(--site-border);
+}
+
+.site-surface-alt {
+  background-color: var(--site-surface-alt);
+  border-color: var(--site-border);
+}
+
+.site-border {
+  border-color: var(--site-border);
+}
+
+.site-muted {
+  color: var(--site-muted);
+}
+
+.site-link {
+  color: var(--site-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.site-link:hover {
+  opacity: 0.88;
+}
+
+.site-accent-btn {
+  background-color: var(--site-accent);
+  border-color: var(--site-accent);
+  color: var(--site-accent-fg);
+}
+
+.site-ghost-btn {
+  background-color: var(--site-card);
+  border-color: var(--site-border);
+  color: var(--site-fg);
+}
+
+.site-ghost-btn:hover {
+  background-color: var(--site-surface-alt);
+}
+
+.site-tab-btn {
+  background-color: var(--site-card);
+  border-color: var(--site-border);
+  color: var(--site-fg);
+}
+
+.site-tab-btn[aria-selected="true"],
+.site-toggle-btn[aria-pressed="true"] {
+  background-color: var(--site-accent);
+  border-color: var(--site-accent);
+  color: var(--site-accent-fg);
+}
+
+.site-input {
+  background-color: var(--site-card);
+  border-color: var(--site-border);
+  color: var(--site-fg);
+}
+
+.site-badge-ok {
+  background-color: var(--site-ok-bg);
+  border-color: var(--site-ok-border);
+  color: var(--site-ok-fg);
+}
+
+.site-badge-warn {
+  background-color: var(--site-warn-bg);
+  border-color: var(--site-warn-border);
+  color: var(--site-warn-fg);
+}
+
+.site-badge-danger {
+  background-color: var(--site-danger-bg);
+  border-color: var(--site-danger-border);
+  color: var(--site-danger-fg);
+}
+
+.site-code-block {
+  background-color: var(--site-surface-alt);
+  border-color: var(--site-border);
+  color: var(--site-fg);
+  overflow-wrap: anywhere;
+}
+
+dialog.plugin-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--site-border);
+  border-radius: 0.875rem;
+  background-color: var(--site-card);
+  color: var(--site-fg);
+  max-inline-size: min(46rem, calc(100vw - 2rem));
+  inline-size: 100%;
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  box-shadow: 0 24px 64px oklch(10% 0.02 255 / 0.35);
+}
+
+dialog.plugin-dialog[open] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 150ms ease,
+    transform 150ms ease;
+}
+
+@starting-style {
+  dialog.plugin-dialog[open] {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+dialog.plugin-dialog::backdrop {
+  background-color: oklch(10% 0.015 255 / 0.65);
+  backdrop-filter: blur(4px);
 }
 
 @media (prefers-reduced-motion: reduce) {

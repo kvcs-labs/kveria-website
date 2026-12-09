@@ -1,0 +1,741 @@
+/**
+ * Live plugin catalog and revocation client for `plugins.kveria.com`,
+ * with strict URL/hash validation and deterministic offline fallback.
+ */
+
+/** Canonical remote URL for the v1 Kveria plugin catalog. */
+export const PLUGIN_CATALOG_URL = "https://plugins.kveria.com/catalog.v1.json";
+
+/** Canonical remote URL for the Kveria plugin revocation list. */
+export const PLUGIN_REVOCATIONS_URL = "https://plugins.kveria.com/revoked.json";
+
+/** Supported plugin functional classifications. */
+export type PluginKind =
+  "provider" | "ingestor" | "retriever" | "workbench-panel";
+
+/** Supported plugin isolation runtimes. */
+export type PluginRuntime = "js-utility" | "wasm" | "sidecar" | "remote";
+
+/** Supported plugin lifecycle statuses. */
+export type PluginStatus = "active" | "deprecated" | "planned";
+
+/** Supported plugin trust tiers. */
+export type PluginTrustLevel = "official" | "verified" | "community";
+
+/** Source origin indicator for the currently displayed catalog snapshot. */
+export type CatalogSourceMode = "live" | "fallback";
+
+/** Filter option for runtime selection in the marketplace explorer. */
+export type RuntimeFilterValue = "all" | PluginRuntime;
+
+/** Filter option for status/revocation selection in the marketplace explorer. */
+export type StatusFilterValue = "all" | PluginStatus | "revoked";
+
+/** Raw registry entry contract matching `kveria-plugins/registry/catalog.v1.json`. */
+export interface RegistryPluginEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+  readonly kind: PluginKind;
+  readonly runtime?: PluginRuntime;
+  readonly platforms?: readonly string[];
+  readonly status: PluginStatus;
+  readonly trustLevel: PluginTrustLevel;
+  readonly license: string;
+  readonly capabilities: readonly string[];
+  readonly networkAllow: readonly string[];
+  readonly localManifestPath?: string;
+  readonly manifestUrl?: string;
+  readonly bundleUrl?: string;
+  readonly manifest_sha256?: string;
+  readonly bundle_sha256?: string;
+}
+
+/** Root catalog structure for `catalog.v1.json`. */
+export interface RegistryCatalog {
+  readonly schemaVersion: 1;
+  readonly generatedAt: string;
+  readonly plugins: readonly RegistryPluginEntry[];
+}
+
+/** Revoked plugin item inside `revoked.json`. */
+export interface RevocationEntry {
+  readonly id: string;
+  readonly version?: string;
+  readonly bundle_sha256?: string;
+  readonly reason: string;
+}
+
+/** Root structure for `revoked.json`. */
+export interface RevocationList {
+  readonly schemaVersion: 1;
+  readonly revocations: readonly RevocationEntry[];
+}
+
+/** Validated and revocation-annotated plugin entry safe for UI rendering. */
+export interface ResolvedPluginEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+  readonly kind: PluginKind;
+  readonly runtime: PluginRuntime;
+  readonly platforms: readonly string[];
+  readonly status: PluginStatus;
+  readonly trustLevel: PluginTrustLevel;
+  readonly license: string;
+  readonly capabilities: readonly string[];
+  readonly safeNetworkAllow: readonly string[];
+  readonly safeManifestUrl: string | null;
+  readonly safeBundleUrl: string | null;
+  readonly manifest_sha256: string | null;
+  readonly bundle_sha256: string | null;
+  readonly sha256Valid: boolean;
+  readonly revoked: boolean;
+  readonly revocationReason: string | null;
+}
+
+/** Resolved catalog payload returned by `fetchPluginCatalog` and `createFallbackCatalogState`. */
+export interface PluginCatalogState {
+  readonly source: CatalogSourceMode;
+  readonly generatedAt: string;
+  readonly plugins: readonly ResolvedPluginEntry[];
+  readonly revocationsCount: number;
+  readonly errorMessage: string | null;
+}
+
+/** Minimal `fetch`-compatible function signature used by `fetchPluginCatalog`. */
+export type CatalogFetchFn = (
+  input: string | URL | Request,
+  init?: RequestInit,
+) => Promise<Response>;
+
+/** Options accepted by `fetchPluginCatalog`. */
+export interface FetchPluginCatalogOptions {
+  readonly fetchImpl?: CatalogFetchFn;
+  readonly catalogUrl?: string;
+  readonly revocationsUrl?: string;
+  readonly signal?: AbortSignal;
+}
+
+const PLUGIN_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,38}\.[a-z0-9][a-z0-9-]{0,62}$/;
+const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/;
+const ALLOWED_KINDS = new Set<PluginKind>([
+  "provider",
+  "ingestor",
+  "retriever",
+  "workbench-panel",
+]);
+const ALLOWED_RUNTIMES = new Set<PluginRuntime>([
+  "js-utility",
+  "wasm",
+  "sidecar",
+  "remote",
+]);
+const ALLOWED_STATUSES = new Set<PluginStatus>([
+  "active",
+  "deprecated",
+  "planned",
+]);
+const ALLOWED_TRUST_LEVELS = new Set<PluginTrustLevel>([
+  "official",
+  "verified",
+  "community",
+]);
+
+/**
+ * Deterministic offline fallback catalog mirroring `kveria-plugins/registry/catalog.v1.json`.
+ */
+export const FALLBACK_PLUGIN_CATALOG: RegistryCatalog = {
+  schemaVersion: 1,
+  generatedAt: "2026-12-09T00:00:00.000Z",
+  plugins: [
+    {
+      id: "official.custom-openai-compatible-provider",
+      name: "Official OpenAI-Compatible Custom Provider",
+      version: "0.0.1",
+      kind: "provider",
+      runtime: "js-utility",
+      status: "active",
+      trustLevel: "official",
+      license: "MIT",
+      capabilities: ["llm:complete", "llm:embed", "network:outbound"],
+      networkAllow: ["https://api.openai.com"],
+      localManifestPath:
+        "plugins/official/custom-openai-compatible-provider/manifest.json",
+      manifestUrl:
+        "https://plugins.kveria.com/manifests/official.custom-openai-compatible-provider/0.0.1/manifest.json",
+      bundleUrl:
+        "https://plugins.kveria.com/bundles/official.custom-openai-compatible-provider/0.0.1/official.custom-openai-compatible-provider-0.0.1.kvpkg",
+      manifest_sha256:
+        "55d075293f2faf47cec36194e9804e48631e8c19a76f5da188cf5399c502769b",
+      bundle_sha256:
+        "f38a7f3a0d752fcd85dcbae143b5e8e5023241c9f2221a26c785ae519e8249cc",
+    },
+    {
+      id: "official.markdown-vault-ingestor",
+      name: "Markdown Vault Span Ingestor",
+      version: "0.0.1",
+      kind: "ingestor",
+      runtime: "js-utility",
+      status: "active",
+      trustLevel: "official",
+      license: "MIT",
+      capabilities: ["vault:read"],
+      networkAllow: [],
+      localManifestPath:
+        "plugins/official/markdown-vault-ingestor/manifest.json",
+      manifestUrl:
+        "https://plugins.kveria.com/manifests/official.markdown-vault-ingestor/0.0.1/manifest.json",
+      bundleUrl:
+        "https://plugins.kveria.com/bundles/official.markdown-vault-ingestor/0.0.1/official.markdown-vault-ingestor-0.0.1.kvpkg",
+      manifest_sha256:
+        "c70ca8e7c38b51732aa505db34958aaba485957d39521421793d66f290b6f102",
+      bundle_sha256:
+        "62abd16c124a7915057b7fce240779030af06efd75605197037969f574494c09",
+    },
+    {
+      id: "official.mixu-narrative",
+      name: "Mixu Narrative Domain Profile",
+      version: "0.1.0",
+      kind: "retriever",
+      runtime: "js-utility",
+      status: "planned",
+      trustLevel: "official",
+      license: "Apache-2.0",
+      capabilities: ["vault:read", "ui:panel"],
+      networkAllow: [],
+    },
+  ],
+};
+
+/**
+ * Deterministic offline fallback revocation list mirroring `kveria-plugins/registry/revoked.json`.
+ */
+export const FALLBACK_REVOCATION_LIST: RevocationList = {
+  schemaVersion: 1,
+  revocations: [],
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readStringArray(value: unknown, fieldName: string): string[] {
+  if (!Array.isArray(value)) {
+    throw new Error(`Expected array for ${fieldName}.`);
+  }
+  const items: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || item.trim().length === 0) {
+      throw new Error(`Expected non-empty string item in ${fieldName}.`);
+    }
+    items.push(item.trim());
+  }
+  return items;
+}
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Validates and normalizes an external URL, permitting strictly `https://` URLs
+ * without embedded credentials or unsafe schemes such as `javascript:` or `data:`.
+ *
+ * @param rawUrl Untrusted URL candidate.
+ * @returns Normalized `https://` URL string, or `null` if invalid or unsafe.
+ */
+export function sanitizeHttpsUrl(rawUrl: unknown): string | null {
+  if (typeof rawUrl !== "string") {
+    return null;
+  }
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0 || /\s/.test(trimmed) || hasControlChar(trimmed)) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") {
+      return null;
+    }
+    if (parsed.username !== "" || parsed.password !== "") {
+      return null;
+    }
+    if (trimmed === parsed.origin) {
+      return parsed.origin;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Checks whether a value is a lowercase 64-character hexadecimal SHA-256 digest.
+ *
+ * @param value Candidate digest value.
+ * @returns `true` when `value` matches 64 lowercase hex characters.
+ */
+export function isValidSha256(value: unknown): value is string {
+  return typeof value === "string" && SHA256_HEX_PATTERN.test(value);
+}
+
+/**
+ * Formats a 64-character SHA-256 digest into a compact human-scannable preview.
+ *
+ * @param digest Full SHA-256 hex digest or `null`/`undefined`.
+ * @returns Truncated `prefix…suffix` string, or `null` when unavailable.
+ */
+export function formatShortSha256(
+  digest: string | null | undefined,
+): string | null {
+  if (typeof digest !== "string" || digest.length === 0) {
+    return null;
+  }
+  if (digest.length <= 20) {
+    return digest;
+  }
+  return `${digest.slice(0, 12)}…${digest.slice(-8)}`;
+}
+
+/**
+ * Validates and parses an untrusted `catalog.v1.json` payload.
+ *
+ * @param raw Parsed JSON value fetched from the registry endpoint.
+ * @returns Strictly typed `RegistryCatalog` object.
+ * @throws Error When `schemaVersion !== 1` or required plugin fields fail validation.
+ */
+export function parseRegistryCatalog(raw: unknown): RegistryCatalog {
+  if (!isRecord(raw)) {
+    throw new Error("Catalog payload must be a JSON object.");
+  }
+  if (raw.schemaVersion !== 1) {
+    throw new Error(
+      `Unsupported catalog schemaVersion: ${String(raw.schemaVersion)}`,
+    );
+  }
+  if (
+    typeof raw.generatedAt !== "string" ||
+    raw.generatedAt.trim().length === 0
+  ) {
+    throw new Error("Catalog payload missing generatedAt timestamp.");
+  }
+  if (!Array.isArray(raw.plugins)) {
+    throw new Error("Catalog payload missing plugins array.");
+  }
+
+  const plugins: RegistryPluginEntry[] = [];
+  const seenIds = new Set<string>();
+
+  for (const item of raw.plugins) {
+    if (!isRecord(item)) {
+      throw new Error("Catalog plugin entry must be an object.");
+    }
+    const id = typeof item.id === "string" ? item.id.trim() : "";
+    if (!PLUGIN_ID_PATTERN.test(id)) {
+      throw new Error(`Invalid plugin id: ${String(item.id)}`);
+    }
+    if (seenIds.has(id)) {
+      throw new Error(`Duplicate plugin id: ${id}`);
+    }
+    seenIds.add(id);
+
+    const name = typeof item.name === "string" ? item.name.trim() : "";
+    const version = typeof item.version === "string" ? item.version.trim() : "";
+    const license = typeof item.license === "string" ? item.license.trim() : "";
+    if (name.length === 0 || version.length === 0 || license.length === 0) {
+      throw new Error(
+        `Plugin ${id} missing required name, version, or license.`,
+      );
+    }
+
+    const kind = item.kind as PluginKind;
+    if (!ALLOWED_KINDS.has(kind)) {
+      throw new Error(
+        `Plugin ${id} has unsupported kind: ${String(item.kind)}`,
+      );
+    }
+
+    const status = item.status as PluginStatus;
+    if (!ALLOWED_STATUSES.has(status)) {
+      throw new Error(
+        `Plugin ${id} has unsupported status: ${String(item.status)}`,
+      );
+    }
+
+    const trustLevel = item.trustLevel as PluginTrustLevel;
+    if (!ALLOWED_TRUST_LEVELS.has(trustLevel)) {
+      throw new Error(
+        `Plugin ${id} has unsupported trustLevel: ${String(item.trustLevel)}`,
+      );
+    }
+
+    let runtime: PluginRuntime | undefined;
+    if (item.runtime !== undefined) {
+      if (
+        typeof item.runtime !== "string" ||
+        !ALLOWED_RUNTIMES.has(item.runtime as PluginRuntime)
+      ) {
+        throw new Error(
+          `Plugin ${id} has unsupported runtime: ${typeof item.runtime === "string" ? item.runtime : typeof item.runtime}`,
+        );
+      }
+      runtime = item.runtime as PluginRuntime;
+    }
+
+    const capabilities = readStringArray(
+      item.capabilities,
+      `${id}.capabilities`,
+    );
+    const networkAllow = readStringArray(
+      item.networkAllow,
+      `${id}.networkAllow`,
+    );
+    const platforms =
+      item.platforms !== undefined
+        ? readStringArray(item.platforms, `${id}.platforms`)
+        : undefined;
+
+    plugins.push({
+      id,
+      name,
+      version,
+      kind,
+      runtime,
+      platforms,
+      status,
+      trustLevel,
+      license,
+      capabilities,
+      networkAllow,
+      localManifestPath:
+        typeof item.localManifestPath === "string"
+          ? item.localManifestPath
+          : undefined,
+      manifestUrl:
+        typeof item.manifestUrl === "string" ? item.manifestUrl : undefined,
+      bundleUrl:
+        typeof item.bundleUrl === "string" ? item.bundleUrl : undefined,
+      manifest_sha256:
+        typeof item.manifest_sha256 === "string"
+          ? item.manifest_sha256
+          : undefined,
+      bundle_sha256:
+        typeof item.bundle_sha256 === "string" ? item.bundle_sha256 : undefined,
+    });
+  }
+
+  return {
+    schemaVersion: 1,
+    generatedAt: raw.generatedAt,
+    plugins,
+  };
+}
+
+/**
+ * Validates and parses an untrusted `revoked.json` payload.
+ *
+ * @param raw Parsed JSON value fetched from the revocation endpoint.
+ * @returns Strictly typed `RevocationList` object.
+ * @throws Error When `schemaVersion !== 1` or revocation records are malformed.
+ */
+export function parseRevocationList(raw: unknown): RevocationList {
+  if (!isRecord(raw)) {
+    throw new Error("Revocation list payload must be a JSON object.");
+  }
+  if (raw.schemaVersion !== 1) {
+    throw new Error(
+      `Unsupported revocation list schemaVersion: ${String(raw.schemaVersion)}`,
+    );
+  }
+  if (!Array.isArray(raw.revocations)) {
+    throw new Error("Revocation list payload missing revocations array.");
+  }
+
+  const revocations: RevocationEntry[] = [];
+  for (const item of raw.revocations) {
+    if (!isRecord(item)) {
+      throw new Error("Revocation entry must be an object.");
+    }
+    const id = typeof item.id === "string" ? item.id.trim() : "";
+    const reason = typeof item.reason === "string" ? item.reason.trim() : "";
+    if (id.length === 0 || reason.length === 0) {
+      throw new Error("Revocation entry must specify id and reason.");
+    }
+    const version =
+      typeof item.version === "string" && item.version.trim().length > 0
+        ? item.version.trim()
+        : undefined;
+    const bundleSha256 =
+      typeof item.bundle_sha256 === "string" &&
+      item.bundle_sha256.trim().length > 0
+        ? item.bundle_sha256.trim()
+        : undefined;
+
+    revocations.push({
+      id,
+      version,
+      bundle_sha256: bundleSha256,
+      reason,
+    });
+  }
+
+  return {
+    schemaVersion: 1,
+    revocations,
+  };
+}
+
+/**
+ * Matches a plugin entry against a list of revocations by ID, optional version,
+ * or `bundle_sha256` digest.
+ *
+ * @param plugin Registry plugin entry under inspection.
+ * @param revocations Active revocation rules.
+ * @returns Matching `RevocationEntry` or `null` if not revoked.
+ */
+export function matchRevocation(
+  plugin: RegistryPluginEntry,
+  revocations: readonly RevocationEntry[],
+): RevocationEntry | null {
+  for (const rev of revocations) {
+    const idMatch = rev.id === plugin.id;
+    const versionMatch =
+      rev.version === undefined || rev.version === plugin.version;
+    const hashMatch =
+      rev.bundle_sha256 !== undefined &&
+      plugin.bundle_sha256 !== undefined &&
+      rev.bundle_sha256 === plugin.bundle_sha256;
+    if ((idMatch && versionMatch) || hashMatch) {
+      return rev;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves raw catalog and revocation structures into sanitized UI-ready plugin
+ * entries with `https://`-only links and verified SHA-256 flags.
+ *
+ * Time Complexity: O(P * R), where P is plugin count and R is revocation count.
+ * Space Complexity: O(P).
+ *
+ * @param catalog Validated plugin catalog.
+ * @param revocationList Validated revocation list.
+ * @returns Sanitized array of `ResolvedPluginEntry` records.
+ */
+export function resolveCatalogPlugins(
+  catalog: RegistryCatalog,
+  revocationList: RevocationList,
+): readonly ResolvedPluginEntry[] {
+  return catalog.plugins.map((entry) => {
+    const safeManifestUrl = sanitizeHttpsUrl(entry.manifestUrl);
+    const candidateBundleUrl = sanitizeHttpsUrl(entry.bundleUrl);
+    const safeBundleUrl =
+      candidateBundleUrl !== null &&
+      candidateBundleUrl.toLowerCase().endsWith(".kvpkg")
+        ? candidateBundleUrl
+        : null;
+    const safeNetworkAllow = entry.networkAllow
+      .map((host) => sanitizeHttpsUrl(host))
+      .filter((host): host is string => host !== null);
+
+    const manifestSha = isValidSha256(entry.manifest_sha256)
+      ? entry.manifest_sha256
+      : null;
+    const bundleSha = isValidSha256(entry.bundle_sha256)
+      ? entry.bundle_sha256
+      : null;
+    const sha256Valid =
+      entry.status === "planned"
+        ? false
+        : manifestSha !== null && bundleSha !== null;
+
+    const revocation = matchRevocation(entry, revocationList.revocations);
+
+    return {
+      id: entry.id,
+      name: entry.name,
+      version: entry.version,
+      kind: entry.kind,
+      runtime: entry.runtime ?? "js-utility",
+      platforms: entry.platforms ?? [],
+      status: entry.status,
+      trustLevel: entry.trustLevel,
+      license: entry.license,
+      capabilities: entry.capabilities,
+      safeNetworkAllow,
+      safeManifestUrl,
+      safeBundleUrl,
+      manifest_sha256: manifestSha,
+      bundle_sha256: bundleSha,
+      sha256Valid,
+      revoked: revocation !== null,
+      revocationReason: revocation?.reason ?? null,
+    };
+  });
+}
+
+/**
+ * Builds the deterministic offline fallback catalog state used during SSR and
+ * whenever live registry synchronization is unavailable.
+ *
+ * @param errorMessage Optional diagnostic error message from a failed live fetch.
+ * @returns Offline fallback `PluginCatalogState`.
+ */
+export function createFallbackCatalogState(
+  errorMessage: string | null = null,
+): PluginCatalogState {
+  return {
+    source: "fallback",
+    generatedAt: FALLBACK_PLUGIN_CATALOG.generatedAt,
+    plugins: resolveCatalogPlugins(
+      FALLBACK_PLUGIN_CATALOG,
+      FALLBACK_REVOCATION_LIST,
+    ),
+    revocationsCount: FALLBACK_REVOCATION_LIST.revocations.length,
+    errorMessage,
+  };
+}
+
+/**
+ * Fetches `catalog.v1.json` and `revoked.json` concurrently from `plugins.kveria.com`,
+ * validates `schemaVersion === 1` and URLs, and falls back deterministically offline on error.
+ *
+ * @param options Optional fetch implementation, override URLs, and abort signal.
+ * @returns Resolved live or deterministic fallback `PluginCatalogState`.
+ */
+export async function fetchPluginCatalog(
+  options: FetchPluginCatalogOptions = {},
+): Promise<PluginCatalogState> {
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchImpl !== "function") {
+    return createFallbackCatalogState("Fetch API unavailable.");
+  }
+
+  const catalogUrl = sanitizeHttpsUrl(options.catalogUrl ?? PLUGIN_CATALOG_URL);
+  const revocationsUrl = sanitizeHttpsUrl(
+    options.revocationsUrl ?? PLUGIN_REVOCATIONS_URL,
+  );
+  if (catalogUrl === null || revocationsUrl === null) {
+    return createFallbackCatalogState("Unsafe catalog or revocation URL.");
+  }
+
+  try {
+    const [catalogRes, revokedRes] = await Promise.all([
+      fetchImpl(catalogUrl, {
+        headers: { Accept: "application/json" },
+        signal: options.signal,
+      }),
+      fetchImpl(revocationsUrl, {
+        headers: { Accept: "application/json" },
+        signal: options.signal,
+      }),
+    ]);
+
+    if (!catalogRes.ok) {
+      return createFallbackCatalogState(
+        `Catalog HTTP ${catalogRes.status} (${catalogRes.statusText || "error"})`,
+      );
+    }
+    if (!revokedRes.ok) {
+      return createFallbackCatalogState(
+        `Revocation list HTTP ${revokedRes.status} (${revokedRes.statusText || "error"})`,
+      );
+    }
+
+    const catalogJson: unknown = await catalogRes.json();
+    const revokedJson: unknown = await revokedRes.json();
+
+    const catalog = parseRegistryCatalog(catalogJson);
+    const revocations = parseRevocationList(revokedJson);
+
+    return {
+      source: "live",
+      generatedAt: catalog.generatedAt,
+      plugins: resolveCatalogPlugins(catalog, revocations),
+      revocationsCount: revocations.revocations.length,
+      errorMessage: null,
+    };
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Registry fetch failed.";
+    return createFallbackCatalogState(message);
+  }
+}
+
+/**
+ * Filters resolved plugins by free-text search query (matching ID, name, kind,
+ * runtime, license, or capability), runtime filter, and status/revocation filter.
+ *
+ * Time Complexity: O(P * C), where P is plugin count and C is average capability count.
+ * Space Complexity: O(P).
+ *
+ * @param plugins Resolved catalog entries.
+ * @param query Free-text search query.
+ * @param runtimeFilter Selected runtime filter.
+ * @param statusFilter Selected status or revocation filter.
+ * @returns Matching `ResolvedPluginEntry` array.
+ */
+export function filterPlugins(
+  plugins: readonly ResolvedPluginEntry[],
+  query: string,
+  runtimeFilter: RuntimeFilterValue,
+  statusFilter: StatusFilterValue,
+): readonly ResolvedPluginEntry[] {
+  const normalizedQuery = query.trim().toLowerCase();
+
+  return plugins.filter((plugin) => {
+    if (runtimeFilter !== "all" && plugin.runtime !== runtimeFilter) {
+      return false;
+    }
+    if (statusFilter === "revoked") {
+      if (!plugin.revoked) {
+        return false;
+      }
+    } else if (statusFilter !== "all" && plugin.status !== statusFilter) {
+      return false;
+    }
+
+    if (normalizedQuery.length === 0) {
+      return true;
+    }
+
+    const haystacks = [
+      plugin.id,
+      plugin.name,
+      plugin.kind,
+      plugin.runtime,
+      plugin.license,
+      plugin.status,
+      ...plugin.capabilities,
+    ];
+    return haystacks.some((field) =>
+      field.toLowerCase().includes(normalizedQuery),
+    );
+  });
+}
+
+/**
+ * Builds a hash-pinned `@kveria/cli` install command for verified active `.kvpkg` plugins.
+ *
+ * @param plugin Resolved plugin entry.
+ * @returns CLI command string, or `null` when the plugin is revoked or lacks a safe `.kvpkg` bundle.
+ */
+export function buildPluginInstallCommand(
+  plugin: ResolvedPluginEntry,
+): string | null {
+  if (plugin.revoked || plugin.safeBundleUrl === null) {
+    return null;
+  }
+  if (plugin.bundle_sha256 !== null) {
+    return `kveria plugin install ${plugin.safeBundleUrl} --expected-sha256 ${plugin.bundle_sha256}`;
+  }
+  return `kveria plugin install ${plugin.safeBundleUrl}`;
+}

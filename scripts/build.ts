@@ -1,23 +1,34 @@
-import { copyFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const ROOT = import.meta.dir + "/..";
+const ROOT = `${import.meta.dir}/..`;
 const OUT_DIR = `${ROOT}/dist`;
 
 mkdirSync(OUT_DIR, { recursive: true });
 
-const jsBuild = await Bun.build({
-  entrypoints: [`${ROOT}/src/main.tsx`],
-  outdir: OUT_DIR,
-  target: "browser",
-  format: "esm",
-  minify: true,
-});
+const [jsBuild, themeBuild] = await Promise.all([
+  Bun.build({
+    entrypoints: [`${ROOT}/src/main.tsx`],
+    outdir: OUT_DIR,
+    target: "browser",
+    format: "esm",
+    minify: true,
+  }),
+  Bun.build({
+    entrypoints: [`${ROOT}/src/theme.ts`],
+    outdir: OUT_DIR,
+    target: "browser",
+    format: "iife",
+    minify: true,
+  }),
+]);
 
-if (!jsBuild.success) {
-  for (const log of jsBuild.logs) {
-    console.error(log.message);
+for (const build of [jsBuild, themeBuild]) {
+  if (!build.success) {
+    for (const log of build.logs) {
+      console.error(log.message);
+    }
+    throw new Error("Website JS bundle failed");
   }
-  throw new Error("Website JS bundle failed");
 }
 
 const cssProc = Bun.spawnSync(
@@ -37,5 +48,8 @@ if (cssProc.exitCode !== 0) {
   throw new Error(`Website Tailwind CSS build failed: ${cssProc.exitCode}`);
 }
 
-copyFileSync(`${ROOT}/src/index.html`, `${OUT_DIR}/index.html`);
+const htmlSource = readFileSync(`${ROOT}/src/index.html`, "utf8");
+const distHtml = htmlSource.replaceAll("./dist/", "./");
+writeFileSync(`${OUT_DIR}/index.html`, distHtml, "utf8");
+
 console.log("Kveria website build complete.");

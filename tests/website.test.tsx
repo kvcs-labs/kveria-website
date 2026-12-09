@@ -14,14 +14,18 @@ describe("Kveria Website Bilingual UI & Accessibility", () => {
     const enHtml = renderToStaticMarkup(
       <WebsiteApp initialLocale="en" initialTab="qcce" />,
     );
-    expect(enHtml).toContain("Evidence-First Knowledge Workbench");
+    expect(enHtml).toContain(
+      "Approachable, Evidence-First Knowledge Workbench",
+    );
     expect(enHtml).toContain('role="tablist"');
     expect(enHtml).toContain("QCCE 5-Stage Retrieval");
+    expect(enHtml).toContain("kveria.com");
+    expect(enHtml).toContain(".kvpkg");
 
     const zhHtml = renderToStaticMarkup(
       <WebsiteApp initialLocale="zh-CN" initialTab="sandbox" />,
     );
-    expect(zhHtml).toContain("证据优先的本地知识工作台");
-    expect(zhHtml).toContain("六层能力权限格");
+    expect(zhHtml).toContain("低心智负担、证据优先的本地知识工作台");
+    expect(zhHtml).toContain("统一 .kvpkg 与六层安全沙箱");
   });
 });

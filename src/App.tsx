@@ -11,11 +11,15 @@ const SAMPLE_PLUGINS = [
   {
     id: "official.custom-openai-compatible-provider",
     kind: "provider",
+    runtime: "js-utility",
+    format: ".kvpkg",
     license: "MIT",
   },
   {
     id: "official.markdown-vault-ingestor",
     kind: "ingestor",
+    runtime: "js-utility",
+    format: ".kvpkg",
     license: "MIT",
   },
 ] as const;
@@ -190,7 +194,8 @@ export function WebsiteApp({
                   className="mt-1 text-xs"
                   style={{ color: "var(--site-muted)" }}
                 >
-                  {plugin.kind} · {plugin.license}
+                  {plugin.kind} · {plugin.runtime} · {plugin.format} ·{" "}
+                  {plugin.license}
                 </div>
               </article>
             ))}

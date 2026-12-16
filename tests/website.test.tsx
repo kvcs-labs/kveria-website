@@ -36,7 +36,15 @@ describe("Kveria Website Bilingual UI, CSP & Accessibility", () => {
     expect(enHtml).toContain('role="status"');
     expect(enHtml).toContain("official.custom-openai-compatible-provider");
     expect(enHtml).toContain("official.markdown-vault-ingestor");
+    expect(enHtml).toContain("official.csv-table-viewer");
+    expect(enHtml).toContain("official.subtitle-transcript-ingestor");
     expect(enHtml).toContain("official.mixu-narrative");
+    expect(enHtml).toContain("CSV Table Viewer");
+    expect(enHtml).toContain("Subtitle Transcript Ingestor");
+    expect(enHtml).toContain("Mixu Narrative Domain Profile");
+    expect(enHtml).toContain(
+      "https://plugins.kveria.com/bundles/official.mixu-narrative/0.1.0/official.mixu-narrative-0.1.0.kvpkg",
+    );
     expect(enHtml).toContain(
       "https://docs.kveria.com/05-manuals/en/quickstart/",
     );

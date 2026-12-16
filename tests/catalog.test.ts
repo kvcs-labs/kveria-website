@@ -58,24 +58,162 @@ describe("Plugin Catalog & Revocation Validation", () => {
     ).toThrow("Unsupported revocation list schemaVersion");
   });
 
-  test("mirrors all three fallback plugins cleanly", () => {
+  test("mirrors all five fallback plugins cleanly with exact registry pins", () => {
     const fallback = createFallbackCatalogState();
     expect(fallback.source).toBe("fallback");
+    expect(fallback.generatedAt).toBe("2026-12-16T00:00:00.000Z");
     expect(fallback.plugins.map((p) => p.id)).toEqual([
       "official.custom-openai-compatible-provider",
       "official.markdown-vault-ingestor",
+      "official.csv-table-viewer",
+      "official.subtitle-transcript-ingestor",
       "official.mixu-narrative",
     ]);
+
     const provider = fallback.plugins[0];
+    expect(provider?.capabilities).toEqual([
+      "llm:complete",
+      "llm:embed",
+      "network:outbound",
+    ]);
+    expect(provider?.safeNetworkAllow).toEqual(["api.openai.com"]);
+    expect(provider?.manifest_sha256).toBe(
+      "5dc1dbab38c923008abdd0c70cc00db2c281e85f18b5d875e812ba3dc91fe79d",
+    );
+    expect(provider?.bundle_sha256).toBe(
+      "81403559371d9337e30952aecf8c626e8d51e98e53f8af058a62257f0e47843d",
+    );
     expect(provider?.sha256Valid).toBe(true);
     expect(provider?.revoked).toBe(false);
     expect(provider?.safeBundleUrl).toBe(
       "https://plugins.kveria.com/bundles/official.custom-openai-compatible-provider/0.0.1/official.custom-openai-compatible-provider-0.0.1.kvpkg",
     );
-    const mixu = fallback.plugins[2];
-    expect(mixu?.status).toBe("planned");
-    expect(mixu?.sha256Valid).toBe(false);
-    expect(mixu?.safeBundleUrl).toBeNull();
+
+    const markdown = fallback.plugins[1];
+    expect(markdown?.manifest_sha256).toBe(
+      "2e4640badc4279b5dc201495d2c921489624ca20306ab8d731f21135905c33e8",
+    );
+    expect(markdown?.bundle_sha256).toBe(
+      "dac7521f928dbc7e6da03c7f553fce496619bbe02c58c07ae67c2ca869804ee1",
+    );
+    expect(markdown?.sha256Valid).toBe(true);
+
+    const csvViewer = fallback.plugins[2];
+    expect(csvViewer?.kind).toBe("workbench-panel");
+    expect(csvViewer?.capabilities).toEqual(["ui:panel", "vault:read"]);
+    expect(csvViewer?.manifest_sha256).toBe(
+      "28521f058d0fa365a92f484f8b6335e0d0ff63fea6a6be348982601e88b05dd3",
+    );
+    expect(csvViewer?.bundle_sha256).toBe(
+      "dc41d204bc281f658796555836466d4f673890026074974c8d3e77db14b8216a",
+    );
+    expect(csvViewer?.sha256Valid).toBe(true);
+    expect(csvViewer?.safeBundleUrl).toBe(
+      "https://plugins.kveria.com/bundles/official.csv-table-viewer/0.0.1/official.csv-table-viewer-0.0.1.kvpkg",
+    );
+
+    const subtitle = fallback.plugins[3];
+    expect(subtitle?.kind).toBe("ingestor");
+    expect(subtitle?.capabilities).toEqual(["vault:read"]);
+    expect(subtitle?.manifest_sha256).toBe(
+      "fca519f95b955e515535b80bd0da967ba6699aa99d06e80d12554c1c1925d063",
+    );
+    expect(subtitle?.bundle_sha256).toBe(
+      "b1fecf9b5702994dec012a868c309843d7543d9524cfdd2615bf22a0cd0478c7",
+    );
+    expect(subtitle?.sha256Valid).toBe(true);
+
+    const mixu = fallback.plugins[4];
+    expect(mixu?.status).toBe("active");
+    expect(mixu?.kind).toBe("retriever");
+    expect(mixu?.runtime).toBe("js-utility");
+    expect(mixu?.trustLevel).toBe("official");
+    expect(mixu?.license).toBe("Apache-2.0");
+    expect(mixu?.capabilities).toEqual(["vault:read", "ui:panel"]);
+    expect(mixu?.safeNetworkAllow).toEqual([]);
+    expect(mixu?.manifest_sha256).toBe(
+      "601b4e592be0da782822f8faab5d269097824576b132609d33f6412d598b0b63",
+    );
+    expect(mixu?.bundle_sha256).toBe(
+      "e49ebba492abc21c78f86d61268fb28547c58d303e5758ec4a132386f69d4776",
+    );
+    expect(mixu?.sha256Valid).toBe(true);
+    expect(mixu?.safeBundleUrl).toBe(
+      "https://plugins.kveria.com/bundles/official.mixu-narrative/0.1.0/official.mixu-narrative-0.1.0.kvpkg",
+    );
+    expect(mixu?.safeManifestUrl).toBe(
+      "https://plugins.kveria.com/manifests/official.mixu-narrative/0.1.0/manifest.json",
+    );
+  });
+
+  test("validates fallback/registry parity and host-rule network allowlist format", () => {
+    expect(FALLBACK_PLUGIN_CATALOG.generatedAt).toBe(
+      "2026-12-16T00:00:00.000Z",
+    );
+    const parsed = parseRegistryCatalog(FALLBACK_PLUGIN_CATALOG);
+    expect(JSON.parse(JSON.stringify(parsed))).toEqual(FALLBACK_PLUGIN_CATALOG);
+
+    const expectedPins: Readonly<
+      Record<string, { manifest: string; bundle: string }>
+    > = {
+      "official.custom-openai-compatible-provider": {
+        manifest:
+          "5dc1dbab38c923008abdd0c70cc00db2c281e85f18b5d875e812ba3dc91fe79d",
+        bundle:
+          "81403559371d9337e30952aecf8c626e8d51e98e53f8af058a62257f0e47843d",
+      },
+      "official.markdown-vault-ingestor": {
+        manifest:
+          "2e4640badc4279b5dc201495d2c921489624ca20306ab8d731f21135905c33e8",
+        bundle:
+          "dac7521f928dbc7e6da03c7f553fce496619bbe02c58c07ae67c2ca869804ee1",
+      },
+      "official.csv-table-viewer": {
+        manifest:
+          "28521f058d0fa365a92f484f8b6335e0d0ff63fea6a6be348982601e88b05dd3",
+        bundle:
+          "dc41d204bc281f658796555836466d4f673890026074974c8d3e77db14b8216a",
+      },
+      "official.subtitle-transcript-ingestor": {
+        manifest:
+          "fca519f95b955e515535b80bd0da967ba6699aa99d06e80d12554c1c1925d063",
+        bundle:
+          "b1fecf9b5702994dec012a868c309843d7543d9524cfdd2615bf22a0cd0478c7",
+      },
+      "official.mixu-narrative": {
+        manifest:
+          "601b4e592be0da782822f8faab5d269097824576b132609d33f6412d598b0b63",
+        bundle:
+          "e49ebba492abc21c78f86d61268fb28547c58d303e5758ec4a132386f69d4776",
+      },
+    };
+
+    const activeEntries = FALLBACK_PLUGIN_CATALOG.plugins.filter(
+      (entry) => entry.status === "active",
+    );
+    expect(activeEntries).toHaveLength(5);
+    for (const entry of activeEntries) {
+      const pin = expectedPins[entry.id];
+      expect(pin).toBeDefined();
+      expect(entry.manifest_sha256).toBe(pin?.manifest);
+      expect(entry.bundle_sha256).toBe(pin?.bundle);
+      expect(isValidSha256(entry.manifest_sha256)).toBe(true);
+      expect(isValidSha256(entry.bundle_sha256)).toBe(true);
+      expect(entry.localManifestPath?.endsWith("/manifest.json")).toBe(true);
+      expect(entry.manifestUrl?.startsWith("https://plugins.kveria.com/")).toBe(
+        true,
+      );
+      expect(entry.bundleUrl?.endsWith(".kvpkg")).toBe(true);
+      for (const rule of entry.networkAllow) {
+        expect(rule.includes("://")).toBe(false);
+        expect(rule.includes("*")).toBe(false);
+      }
+    }
+
+    const plannedEntries = FALLBACK_PLUGIN_CATALOG.plugins.filter(
+      (entry) => entry.status === "planned",
+    );
+    expect(plannedEntries).toEqual([]);
   });
 
   test("flags revoked plugins by id, version, or bundle_sha256 and disables download", () => {
@@ -90,7 +228,7 @@ describe("Plugin Catalog & Revocation Validation", () => {
         {
           id: "other.plugin",
           bundle_sha256:
-            "f38a7f3a0d752fcd85dcbae143b5e8e5023241c9f2221a26c785ae519e8249cc",
+            "81403559371d9337e30952aecf8c626e8d51e98e53f8af058a62257f0e47843d",
           reason: "Compromised bundle digest",
         },
       ],
@@ -102,7 +240,7 @@ describe("Plugin Catalog & Revocation Validation", () => {
     );
     const provider = resolved[0];
     const ingestor = resolved[1];
-    const mixu = resolved[2];
+    const mixu = resolved[4];
 
     expect(provider?.revoked).toBe(true);
     expect(provider?.revocationReason).toBe("Compromised bundle digest");
@@ -115,7 +253,7 @@ describe("Plugin Catalog & Revocation Validation", () => {
     expect(mixu?.revoked).toBe(false);
     expect(
       matchRevocation(
-        FALLBACK_PLUGIN_CATALOG.plugins[2]!,
+        FALLBACK_PLUGIN_CATALOG.plugins[4]!,
         revocations.revocations,
       ),
     ).toBeNull();
@@ -136,7 +274,14 @@ describe("Plugin Catalog & Revocation Validation", () => {
           trustLevel: "community",
           license: "MIT",
           capabilities: ["network:outbound"],
-          networkAllow: ["javascript:alert(1)", "https://api.example.com"],
+          networkAllow: [
+            "javascript:alert(1)",
+            "https://api.example.com",
+            "*.example.com",
+            "127.0.0.1",
+            "api.example.com",
+            "api.example.com:8443",
+          ],
           manifestUrl: "javascript:alert(2)",
           bundleUrl: "javascript:alert(3)",
           manifest_sha256: "a".repeat(64),
@@ -151,7 +296,10 @@ describe("Plugin Catalog & Revocation Validation", () => {
     );
     expect(entry?.safeManifestUrl).toBeNull();
     expect(entry?.safeBundleUrl).toBeNull();
-    expect(entry?.safeNetworkAllow).toEqual(["https://api.example.com"]);
+    expect(entry?.safeNetworkAllow).toEqual([
+      "api.example.com",
+      "api.example.com:8443",
+    ]);
     expect(buildPluginInstallCommand(entry!)).toBeNull();
   });
 
@@ -201,7 +349,7 @@ describe("Plugin Catalog & Revocation Validation", () => {
       Promise.resolve(new Response("Service Unavailable", { status: 503 }));
     const fallbackState = await fetchPluginCatalog({ fetchImpl: failingFetch });
     expect(fallbackState.source).toBe("fallback");
-    expect(fallbackState.plugins).toHaveLength(3);
+    expect(fallbackState.plugins).toHaveLength(5);
     expect(fallbackState.errorMessage).toContain("503");
 
     const badSchemaFetch: CatalogFetchFn = (input) => {
@@ -236,7 +384,17 @@ describe("Plugin Catalog & Revocation Validation", () => {
       filterPlugins(state.plugins, "", "js-utility", "planned").map(
         (p) => p.id,
       ),
+    ).toEqual([]);
+    expect(
+      filterPlugins(state.plugins, "retriever", "all", "active").map(
+        (p) => p.id,
+      ),
     ).toEqual(["official.mixu-narrative"]);
+    expect(
+      filterPlugins(state.plugins, "workbench-panel", "all", "active").map(
+        (p) => p.id,
+      ),
+    ).toEqual(["official.csv-table-viewer"]);
     expect(filterPlugins(state.plugins, "nonexistent", "all", "all")).toEqual(
       [],
     );
@@ -247,8 +405,15 @@ describe("Plugin Catalog & Revocation Validation", () => {
     );
     expect(isValidSha256(provider.bundle_sha256)).toBe(true);
     expect(formatShortSha256(provider.bundle_sha256)).toBe(
-      "f38a7f3a0d75…9e8249cc",
+      "81403559371d…0e47843d",
     );
+
+    const mixu = state.plugins[4]!;
+    expect(buildPluginInstallCommand(mixu)).toBe(
+      `kveria plugin install ${mixu.safeBundleUrl} --expected-sha256 ${mixu.bundle_sha256}`,
+    );
+    expect(mixu?.safeNetworkAllow).toEqual([]);
+    expect(mixu?.revoked).toBe(false);
   });
 });
 

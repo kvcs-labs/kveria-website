@@ -85,6 +85,9 @@ describe("Plugin Catalog & Revocation Validation", () => {
       "81403559371d9337e30952aecf8c626e8d51e98e53f8af058a62257f0e47843d",
     );
     expect(provider?.sha256Valid).toBe(true);
+    expect(provider?.contributions?.llmProviders?.[0]?.id).toBe(
+      "openai-compatible",
+    );
     expect(provider?.revoked).toBe(false);
     expect(provider?.catalogSource).toBe("fallback");
     expect(provider && isPluginInstallVerified(provider)).toBe(false);
@@ -101,6 +104,9 @@ describe("Plugin Catalog & Revocation Validation", () => {
       "dac7521f928dbc7e6da03c7f553fce496619bbe02c58c07ae67c2ca869804ee1",
     );
     expect(markdown?.sha256Valid).toBe(true);
+    expect(markdown?.contributions?.ingestors?.[0]?.id).toBe(
+      "markdown-sections",
+    );
 
     const csvViewer = fallback.plugins[2];
     expect(csvViewer?.kind).toBe("workbench-panel");
@@ -112,6 +118,7 @@ describe("Plugin Catalog & Revocation Validation", () => {
       "dc41d204bc281f658796555836466d4f673890026074974c8d3e77db14b8216a",
     );
     expect(csvViewer?.sha256Valid).toBe(true);
+    expect(csvViewer?.contributions?.fileViewers?.[0]?.id).toBe("csv-table");
     expect(csvViewer?.safeBundleUrl).toBe(
       "https://plugins.kveria.com/bundles/official.csv-table-viewer/0.0.1/official.csv-table-viewer-0.0.1.kvpkg",
     );
@@ -126,6 +133,9 @@ describe("Plugin Catalog & Revocation Validation", () => {
       "b1fecf9b5702994dec012a868c309843d7543d9524cfdd2615bf22a0cd0478c7",
     );
     expect(subtitle?.sha256Valid).toBe(true);
+    expect(subtitle?.contributions?.ingestors?.[0]?.id).toBe(
+      "subtitle-transcript",
+    );
 
     const mixu = fallback.plugins[4];
     expect(mixu?.status).toBe("active");
@@ -139,9 +149,11 @@ describe("Plugin Catalog & Revocation Validation", () => {
       "601b4e592be0da782822f8faab5d269097824576b132609d33f6412d598b0b63",
     );
     expect(mixu?.bundle_sha256).toBe(
-      "e49ebba492abc21c78f86d61268fb28547c58d303e5758ec4a132386f69d4776",
+      "541e775ea4cdc6a16a145a24e8cedca92305b34609dc086d79c97fa9bd4d4ce9",
     );
     expect(mixu?.sha256Valid).toBe(true);
+    expect(mixu?.contributions?.fileViewers?.[0]?.id).toBe("narrative-graph");
+    expect(mixu?.contributions?.tools?.[0]?.name).toBe("mixu_narrative_query");
     expect(mixu?.safeBundleUrl).toBe(
       "https://plugins.kveria.com/bundles/official.mixu-narrative/0.1.0/official.mixu-narrative-0.1.0.kvpkg",
     );
@@ -188,7 +200,7 @@ describe("Plugin Catalog & Revocation Validation", () => {
         manifest:
           "601b4e592be0da782822f8faab5d269097824576b132609d33f6412d598b0b63",
         bundle:
-          "e49ebba492abc21c78f86d61268fb28547c58d303e5758ec4a132386f69d4776",
+          "541e775ea4cdc6a16a145a24e8cedca92305b34609dc086d79c97fa9bd4d4ce9",
       },
     };
 

@@ -124,11 +124,26 @@ describe("Plugin Catalog & Revocation Validation", () => {
     expect(subtitle?.sha256Valid).toBe(true);
 
     const mixu = fallback.plugins[4];
-    expect(mixu?.status).toBe("planned");
-    expect(mixu?.sha256Valid).toBe(false);
-    expect(mixu?.safeBundleUrl).toBeNull();
-    expect(mixu?.manifest_sha256).toBeNull();
-    expect(mixu?.bundle_sha256).toBeNull();
+    expect(mixu?.status).toBe("active");
+    expect(mixu?.kind).toBe("retriever");
+    expect(mixu?.runtime).toBe("js-utility");
+    expect(mixu?.trustLevel).toBe("official");
+    expect(mixu?.license).toBe("Apache-2.0");
+    expect(mixu?.capabilities).toEqual(["vault:read", "ui:panel"]);
+    expect(mixu?.safeNetworkAllow).toEqual([]);
+    expect(mixu?.manifest_sha256).toBe(
+      "601b4e592be0da782822f8faab5d269097824576b132609d33f6412d598b0b63",
+    );
+    expect(mixu?.bundle_sha256).toBe(
+      "e49ebba492abc21c78f86d61268fb28547c58d303e5758ec4a132386f69d4776",
+    );
+    expect(mixu?.sha256Valid).toBe(true);
+    expect(mixu?.safeBundleUrl).toBe(
+      "https://plugins.kveria.com/bundles/official.mixu-narrative/0.1.0/official.mixu-narrative-0.1.0.kvpkg",
+    );
+    expect(mixu?.safeManifestUrl).toBe(
+      "https://plugins.kveria.com/manifests/official.mixu-narrative/0.1.0/manifest.json",
+    );
   });
 
   test("validates fallback/registry parity and host-rule network allowlist format", () => {
@@ -165,12 +180,18 @@ describe("Plugin Catalog & Revocation Validation", () => {
         bundle:
           "b1fecf9b5702994dec012a868c309843d7543d9524cfdd2615bf22a0cd0478c7",
       },
+      "official.mixu-narrative": {
+        manifest:
+          "601b4e592be0da782822f8faab5d269097824576b132609d33f6412d598b0b63",
+        bundle:
+          "e49ebba492abc21c78f86d61268fb28547c58d303e5758ec4a132386f69d4776",
+      },
     };
 
     const activeEntries = FALLBACK_PLUGIN_CATALOG.plugins.filter(
       (entry) => entry.status === "active",
     );
-    expect(activeEntries).toHaveLength(4);
+    expect(activeEntries).toHaveLength(5);
     for (const entry of activeEntries) {
       const pin = expectedPins[entry.id];
       expect(pin).toBeDefined();
@@ -178,6 +199,7 @@ describe("Plugin Catalog & Revocation Validation", () => {
       expect(entry.bundle_sha256).toBe(pin?.bundle);
       expect(isValidSha256(entry.manifest_sha256)).toBe(true);
       expect(isValidSha256(entry.bundle_sha256)).toBe(true);
+      expect(entry.localManifestPath?.endsWith("/manifest.json")).toBe(true);
       expect(entry.manifestUrl?.startsWith("https://plugins.kveria.com/")).toBe(
         true,
       );
@@ -191,15 +213,7 @@ describe("Plugin Catalog & Revocation Validation", () => {
     const plannedEntries = FALLBACK_PLUGIN_CATALOG.plugins.filter(
       (entry) => entry.status === "planned",
     );
-    expect(plannedEntries.map((entry) => entry.id)).toEqual([
-      "official.mixu-narrative",
-    ]);
-    for (const entry of plannedEntries) {
-      expect(entry.manifestUrl).toBeUndefined();
-      expect(entry.bundleUrl).toBeUndefined();
-      expect(entry.manifest_sha256).toBeUndefined();
-      expect(entry.bundle_sha256).toBeUndefined();
-    }
+    expect(plannedEntries).toEqual([]);
   });
 
   test("flags revoked plugins by id, version, or bundle_sha256 and disables download", () => {
@@ -370,9 +384,14 @@ describe("Plugin Catalog & Revocation Validation", () => {
       filterPlugins(state.plugins, "", "js-utility", "planned").map(
         (p) => p.id,
       ),
+    ).toEqual([]);
+    expect(
+      filterPlugins(state.plugins, "retriever", "all", "active").map(
+        (p) => p.id,
+      ),
     ).toEqual(["official.mixu-narrative"]);
     expect(
-      filterPlugins(state.plugins, "ui:panel", "all", "active").map(
+      filterPlugins(state.plugins, "workbench-panel", "all", "active").map(
         (p) => p.id,
       ),
     ).toEqual(["official.csv-table-viewer"]);
@@ -388,6 +407,13 @@ describe("Plugin Catalog & Revocation Validation", () => {
     expect(formatShortSha256(provider.bundle_sha256)).toBe(
       "81403559371d…0e47843d",
     );
+
+    const mixu = state.plugins[4]!;
+    expect(buildPluginInstallCommand(mixu)).toBe(
+      `kveria plugin install ${mixu.safeBundleUrl} --expected-sha256 ${mixu.bundle_sha256}`,
+    );
+    expect(mixu?.safeNetworkAllow).toEqual([]);
+    expect(mixu?.revoked).toBe(false);
   });
 });
 

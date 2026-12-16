@@ -147,7 +147,7 @@ const ALLOWED_TRUST_LEVELS = new Set<PluginTrustLevel>([
  */
 export const FALLBACK_PLUGIN_CATALOG: RegistryCatalog = {
   schemaVersion: 1,
-  generatedAt: "2026-12-09T00:00:00.000Z",
+  generatedAt: "2026-12-16T00:00:00.000Z",
   plugins: [
     {
       id: "official.custom-openai-compatible-provider",
@@ -159,7 +159,7 @@ export const FALLBACK_PLUGIN_CATALOG: RegistryCatalog = {
       trustLevel: "official",
       license: "MIT",
       capabilities: ["llm:complete", "llm:embed", "network:outbound"],
-      networkAllow: ["https://api.openai.com"],
+      networkAllow: ["api.openai.com"],
       localManifestPath:
         "plugins/official/custom-openai-compatible-provider/manifest.json",
       manifestUrl:
@@ -167,9 +167,9 @@ export const FALLBACK_PLUGIN_CATALOG: RegistryCatalog = {
       bundleUrl:
         "https://plugins.kveria.com/bundles/official.custom-openai-compatible-provider/0.0.1/official.custom-openai-compatible-provider-0.0.1.kvpkg",
       manifest_sha256:
-        "55d075293f2faf47cec36194e9804e48631e8c19a76f5da188cf5399c502769b",
+        "5dc1dbab38c923008abdd0c70cc00db2c281e85f18b5d875e812ba3dc91fe79d",
       bundle_sha256:
-        "f38a7f3a0d752fcd85dcbae143b5e8e5023241c9f2221a26c785ae519e8249cc",
+        "81403559371d9337e30952aecf8c626e8d51e98e53f8af058a62257f0e47843d",
     },
     {
       id: "official.markdown-vault-ingestor",
@@ -189,9 +189,52 @@ export const FALLBACK_PLUGIN_CATALOG: RegistryCatalog = {
       bundleUrl:
         "https://plugins.kveria.com/bundles/official.markdown-vault-ingestor/0.0.1/official.markdown-vault-ingestor-0.0.1.kvpkg",
       manifest_sha256:
-        "c70ca8e7c38b51732aa505db34958aaba485957d39521421793d66f290b6f102",
+        "2e4640badc4279b5dc201495d2c921489624ca20306ab8d731f21135905c33e8",
       bundle_sha256:
-        "62abd16c124a7915057b7fce240779030af06efd75605197037969f574494c09",
+        "dac7521f928dbc7e6da03c7f553fce496619bbe02c58c07ae67c2ca869804ee1",
+    },
+    {
+      id: "official.csv-table-viewer",
+      name: "CSV Table Viewer",
+      version: "0.0.1",
+      kind: "workbench-panel",
+      runtime: "js-utility",
+      status: "active",
+      trustLevel: "official",
+      license: "MIT",
+      capabilities: ["ui:panel", "vault:read"],
+      networkAllow: [],
+      localManifestPath: "plugins/official/csv-table-viewer/manifest.json",
+      manifestUrl:
+        "https://plugins.kveria.com/manifests/official.csv-table-viewer/0.0.1/manifest.json",
+      bundleUrl:
+        "https://plugins.kveria.com/bundles/official.csv-table-viewer/0.0.1/official.csv-table-viewer-0.0.1.kvpkg",
+      manifest_sha256:
+        "28521f058d0fa365a92f484f8b6335e0d0ff63fea6a6be348982601e88b05dd3",
+      bundle_sha256:
+        "dc41d204bc281f658796555836466d4f673890026074974c8d3e77db14b8216a",
+    },
+    {
+      id: "official.subtitle-transcript-ingestor",
+      name: "Subtitle Transcript Ingestor",
+      version: "0.0.1",
+      kind: "ingestor",
+      runtime: "js-utility",
+      status: "active",
+      trustLevel: "official",
+      license: "MIT",
+      capabilities: ["vault:read"],
+      networkAllow: [],
+      localManifestPath:
+        "plugins/official/subtitle-transcript-ingestor/manifest.json",
+      manifestUrl:
+        "https://plugins.kveria.com/manifests/official.subtitle-transcript-ingestor/0.0.1/manifest.json",
+      bundleUrl:
+        "https://plugins.kveria.com/bundles/official.subtitle-transcript-ingestor/0.0.1/official.subtitle-transcript-ingestor-0.0.1.kvpkg",
+      manifest_sha256:
+        "fca519f95b955e515535b80bd0da967ba6699aa99d06e80d12554c1c1925d063",
+      bundle_sha256:
+        "b1fecf9b5702994dec012a868c309843d7543d9524cfdd2615bf22a0cd0478c7",
     },
     {
       id: "official.mixu-narrative",
@@ -520,6 +563,67 @@ export function matchRevocation(
 }
 
 /**
+ * Validates a registry `networkAllow` host rule (hostname with optional port),
+ * rejecting URL schemes, wildcards, whitespace, and private/loopback hosts.
+ *
+ * @param rawRule Untrusted network allowlist rule from a catalog entry.
+ * @returns Normalized host rule, or `null` when invalid or unsafe.
+ */
+function sanitizeNetworkAllowRule(rawRule: unknown): string | null {
+  if (typeof rawRule !== "string") {
+    return null;
+  }
+  const trimmed = rawRule.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.includes("://") ||
+    trimmed.includes("*") ||
+    /\s/.test(trimmed) ||
+    hasControlChar(trimmed)
+  ) {
+    return null;
+  }
+
+  const colonIndex = trimmed.lastIndexOf(":");
+  let hostPart = trimmed;
+  let portPart: string | null = null;
+  if (colonIndex !== -1) {
+    hostPart = trimmed.slice(0, colonIndex);
+    portPart = trimmed.slice(colonIndex + 1);
+    if (!/^\d{1,5}$/.test(portPart)) {
+      return null;
+    }
+    const port = Number.parseInt(portPart, 10);
+    if (port < 1 || port > 65_535) {
+      return null;
+    }
+  }
+
+  const lowerHost = hostPart.toLowerCase();
+  if (
+    lowerHost.length === 0 ||
+    lowerHost.length > 253 ||
+    lowerHost === "localhost" ||
+    lowerHost === "0.0.0.0" ||
+    lowerHost === "::1" ||
+    /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(
+      lowerHost,
+    )
+  ) {
+    return null;
+  }
+  if (
+    !/^([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/.test(
+      lowerHost,
+    )
+  ) {
+    return null;
+  }
+
+  return portPart === null ? lowerHost : `${lowerHost}:${portPart}`;
+}
+
+/**
  * Resolves raw catalog and revocation structures into sanitized UI-ready plugin
  * entries with `https://`-only links and verified SHA-256 flags.
  *
@@ -543,8 +647,8 @@ export function resolveCatalogPlugins(
         ? candidateBundleUrl
         : null;
     const safeNetworkAllow = entry.networkAllow
-      .map((host) => sanitizeHttpsUrl(host))
-      .filter((host): host is string => host !== null);
+      .map((hostRule) => sanitizeNetworkAllowRule(hostRule))
+      .filter((hostRule): hostRule is string => hostRule !== null);
 
     const manifestSha = isValidSha256(entry.manifest_sha256)
       ? entry.manifest_sha256

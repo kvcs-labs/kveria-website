@@ -8,6 +8,7 @@ import {
   fetchPluginCatalog,
   filterPlugins,
   formatShortSha256,
+  isPluginInstallVerified,
   isValidSha256,
   matchRevocation,
   parseRegistryCatalog,
@@ -85,6 +86,9 @@ describe("Plugin Catalog & Revocation Validation", () => {
     );
     expect(provider?.sha256Valid).toBe(true);
     expect(provider?.revoked).toBe(false);
+    expect(provider?.catalogSource).toBe("fallback");
+    expect(provider && isPluginInstallVerified(provider)).toBe(false);
+    expect(provider && buildPluginInstallCommand(provider)).toBeNull();
     expect(provider?.safeBundleUrl).toBe(
       "https://plugins.kveria.com/bundles/official.custom-openai-compatible-provider/0.0.1/official.custom-openai-compatible-provider-0.0.1.kvpkg",
     );
@@ -244,19 +248,195 @@ describe("Plugin Catalog & Revocation Validation", () => {
 
     expect(provider?.revoked).toBe(true);
     expect(provider?.revocationReason).toBe("Compromised bundle digest");
+    expect(provider && isPluginInstallVerified(provider)).toBe(false);
     expect(buildPluginInstallCommand(provider!)).toBeNull();
 
     expect(ingestor?.revoked).toBe(true);
     expect(ingestor?.revocationReason).toBe("Test version revocation");
+    expect(ingestor && isPluginInstallVerified(ingestor)).toBe(false);
     expect(buildPluginInstallCommand(ingestor!)).toBeNull();
 
     expect(mixu?.revoked).toBe(false);
+    expect(mixu && isPluginInstallVerified(mixu)).toBe(true);
     expect(
       matchRevocation(
         FALLBACK_PLUGIN_CATALOG.plugins[4]!,
         revocations.revocations,
       ),
     ).toBeNull();
+  });
+
+  test("rejects install commands and verification for missing or invalid hashes", () => {
+    const catalog: RegistryCatalog = {
+      schemaVersion: 1,
+      generatedAt: "2026-12-10T00:00:00.000Z",
+      plugins: [
+        {
+          id: "community.missing-manifest-hash",
+          name: "Missing Manifest Hash",
+          version: "0.0.1",
+          kind: "provider",
+          runtime: "js-utility",
+          status: "active",
+          trustLevel: "community",
+          license: "MIT",
+          capabilities: ["llm:complete"],
+          networkAllow: [],
+          manifestUrl:
+            "https://plugins.kveria.com/manifests/community.missing-manifest-hash/0.0.1/manifest.json",
+          bundleUrl:
+            "https://plugins.kveria.com/bundles/community.missing-manifest-hash/0.0.1/community.missing-manifest-hash-0.0.1.kvpkg",
+          bundle_sha256: "b".repeat(64),
+        },
+        {
+          id: "community.missing-bundle-hash",
+          name: "Missing Bundle Hash",
+          version: "0.0.1",
+          kind: "provider",
+          runtime: "js-utility",
+          status: "active",
+          trustLevel: "community",
+          license: "MIT",
+          capabilities: ["llm:complete"],
+          networkAllow: [],
+          manifestUrl:
+            "https://plugins.kveria.com/manifests/community.missing-bundle-hash/0.0.1/manifest.json",
+          bundleUrl:
+            "https://plugins.kveria.com/bundles/community.missing-bundle-hash/0.0.1/community.missing-bundle-hash-0.0.1.kvpkg",
+          manifest_sha256: "a".repeat(64),
+        },
+        {
+          id: "community.invalid-manifest-hash",
+          name: "Invalid Manifest Hash",
+          version: "0.0.1",
+          kind: "provider",
+          runtime: "js-utility",
+          status: "active",
+          trustLevel: "community",
+          license: "MIT",
+          capabilities: ["llm:complete"],
+          networkAllow: [],
+          manifestUrl:
+            "https://plugins.kveria.com/manifests/community.invalid-manifest-hash/0.0.1/manifest.json",
+          bundleUrl:
+            "https://plugins.kveria.com/bundles/community.invalid-manifest-hash/0.0.1/community.invalid-manifest-hash-0.0.1.kvpkg",
+          manifest_sha256: "NOT-A-SHA256",
+          bundle_sha256: "b".repeat(64),
+        },
+        {
+          id: "community.invalid-bundle-hash",
+          name: "Invalid Bundle Hash",
+          version: "0.0.1",
+          kind: "provider",
+          runtime: "js-utility",
+          status: "active",
+          trustLevel: "community",
+          license: "MIT",
+          capabilities: ["llm:complete"],
+          networkAllow: [],
+          manifestUrl:
+            "https://plugins.kveria.com/manifests/community.invalid-bundle-hash/0.0.1/manifest.json",
+          bundleUrl:
+            "https://plugins.kveria.com/bundles/community.invalid-bundle-hash/0.0.1/community.invalid-bundle-hash-0.0.1.kvpkg",
+          manifest_sha256: "a".repeat(64),
+          bundle_sha256: "B".repeat(64),
+        },
+        {
+          id: "community.verified-plugin",
+          name: "Verified Plugin",
+          version: "0.0.1",
+          kind: "provider",
+          runtime: "js-utility",
+          status: "active",
+          trustLevel: "community",
+          license: "MIT",
+          capabilities: ["llm:complete"],
+          networkAllow: [],
+          manifestUrl:
+            "https://plugins.kveria.com/manifests/community.verified-plugin/0.0.1/manifest.json",
+          bundleUrl:
+            "https://plugins.kveria.com/bundles/community.verified-plugin/0.0.1/community.verified-plugin-0.0.1.kvpkg",
+          manifest_sha256: "a".repeat(64),
+          bundle_sha256: "b".repeat(64),
+        },
+      ],
+    };
+
+    const resolved = resolveCatalogPlugins(catalog, FALLBACK_REVOCATION_LIST, {
+      source: "live",
+    });
+    for (const entry of resolved.slice(0, 4)) {
+      expect(entry.safeBundleUrl).not.toBeNull();
+      expect(entry.sha256Valid).toBe(false);
+      expect(isPluginInstallVerified(entry)).toBe(false);
+      expect(buildPluginInstallCommand(entry)).toBeNull();
+    }
+
+    const verified = resolved[4]!;
+    expect(verified.sha256Valid).toBe(true);
+    expect(isPluginInstallVerified(verified)).toBe(true);
+    expect(buildPluginInstallCommand(verified)).toBe(
+      `kveria plugin install ${verified.safeBundleUrl} --expected-sha256 ${verified.bundle_sha256}`,
+    );
+  });
+
+  test("blocks planned entries even when they expose bundle URLs and valid hashes", () => {
+    const plannedCatalog: RegistryCatalog = {
+      schemaVersion: 1,
+      generatedAt: "2026-12-10T00:00:00.000Z",
+      plugins: [
+        {
+          id: "community.planned-plugin",
+          name: "Planned Plugin",
+          version: "0.0.1",
+          kind: "provider",
+          runtime: "js-utility",
+          status: "planned",
+          trustLevel: "community",
+          license: "MIT",
+          capabilities: ["llm:complete"],
+          networkAllow: [],
+          manifestUrl:
+            "https://plugins.kveria.com/manifests/community.planned-plugin/0.0.1/manifest.json",
+          bundleUrl:
+            "https://plugins.kveria.com/bundles/community.planned-plugin/0.0.1/community.planned-plugin-0.0.1.kvpkg",
+          manifest_sha256: "a".repeat(64),
+          bundle_sha256: "b".repeat(64),
+        },
+      ],
+    };
+
+    const [planned] = resolveCatalogPlugins(
+      plannedCatalog,
+      FALLBACK_REVOCATION_LIST,
+      { source: "live" },
+    );
+    expect(planned?.safeBundleUrl).toBe(
+      "https://plugins.kveria.com/bundles/community.planned-plugin/0.0.1/community.planned-plugin-0.0.1.kvpkg",
+    );
+    expect(planned?.sha256Valid).toBe(false);
+    expect(planned && isPluginInstallVerified(planned)).toBe(false);
+    expect(planned && buildPluginInstallCommand(planned)).toBeNull();
+  });
+
+  test("treats offline fallback entries as unverified when revocations are unavailable", async () => {
+    const fallback = createFallbackCatalogState("Revocation list HTTP 503");
+    expect(fallback.source).toBe("fallback");
+    for (const plugin of fallback.plugins) {
+      expect(plugin.catalogSource).toBe("fallback");
+      expect(isPluginInstallVerified(plugin)).toBe(false);
+      expect(buildPluginInstallCommand(plugin)).toBeNull();
+    }
+
+    const offlineFetch: CatalogFetchFn = () =>
+      Promise.resolve(new Response("Service Unavailable", { status: 503 }));
+    const fetched = await fetchPluginCatalog({ fetchImpl: offlineFetch });
+    expect(fetched.source).toBe("fallback");
+    expect(fetched.errorMessage).toContain("503");
+    for (const plugin of fetched.plugins) {
+      expect(plugin.catalogSource).toBe("fallback");
+      expect(buildPluginInstallCommand(plugin)).toBeNull();
+    }
   });
 
   test("strips unsafe bundleUrl or networkAllow hosts during resolution", () => {
@@ -399,7 +579,13 @@ describe("Plugin Catalog & Revocation Validation", () => {
       [],
     );
 
-    const provider = state.plugins[0]!;
+    const livePlugins = resolveCatalogPlugins(
+      FALLBACK_PLUGIN_CATALOG,
+      FALLBACK_REVOCATION_LIST,
+      { source: "live" },
+    );
+    const provider = livePlugins[0]!;
+    expect(isPluginInstallVerified(provider)).toBe(true);
     expect(buildPluginInstallCommand(provider)).toBe(
       `kveria plugin install ${provider.safeBundleUrl} --expected-sha256 ${provider.bundle_sha256}`,
     );
@@ -408,7 +594,8 @@ describe("Plugin Catalog & Revocation Validation", () => {
       "81403559371d…0e47843d",
     );
 
-    const mixu = state.plugins[4]!;
+    const mixu = livePlugins[4]!;
+    expect(isPluginInstallVerified(mixu)).toBe(true);
     expect(buildPluginInstallCommand(mixu)).toBe(
       `kveria plugin install ${mixu.safeBundleUrl} --expected-sha256 ${mixu.bundle_sha256}`,
     );

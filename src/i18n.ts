@@ -73,7 +73,10 @@ export interface SiteCopy {
   readonly pluginInspectInstall: string;
   readonly pluginBadgeVerified: string;
   readonly pluginBadgePending: string;
+  readonly pluginBadgeUnverified: string;
+  readonly pluginBadgeOffline: string;
   readonly pluginBadgeRevoked: string;
+  readonly pluginDownloadUnavailable: string;
   readonly dialogClose: string;
   readonly dialogPluginId: string;
   readonly dialogVersion: string;
@@ -88,6 +91,8 @@ export interface SiteCopy {
   readonly dialogCopyCommand: string;
   readonly dialogRevokedWarning: string;
   readonly dialogPendingNotice: string;
+  readonly dialogOfflineNotice: string;
+  readonly dialogUnverifiedNotice: string;
   readonly footerNote: string;
 }
 
@@ -181,7 +186,7 @@ export const SITE_COPY: Readonly<Record<SiteLocale, SiteCopy>> = {
     pluginsSyncing: "Syncing live catalog from plugins.kveria.com…",
     pluginsStatusLive: "Live-synced from plugins.kveria.com",
     pluginsStatusFallback:
-      "Offline fallback snapshot (mirrors kveria-plugins/registry/catalog.v1.json)",
+      "Offline fallback snapshot — revocation checks unavailable; downloads and install commands disabled",
     pluginsCountLabel: "Showing plugins:",
     pluginsEmptyTitle: "No matching plugins found",
     pluginsEmptyBody:
@@ -198,7 +203,10 @@ export const SITE_COPY: Readonly<Record<SiteLocale, SiteCopy>> = {
     pluginInspectInstall: "Inspect & Install",
     pluginBadgeVerified: "Verified SHA-256",
     pluginBadgePending: "Planned",
+    pluginBadgeUnverified: "Unverified",
+    pluginBadgeOffline: "Offline · Unverified",
     pluginBadgeRevoked: "Revoked",
+    pluginDownloadUnavailable: "Verified download unavailable",
     dialogClose: "Close",
     dialogPluginId: "Plugin ID",
     dialogVersion: "Version",
@@ -215,6 +223,10 @@ export const SITE_COPY: Readonly<Record<SiteLocale, SiteCopy>> = {
       "This plugin version or bundle digest is revoked and blocked from download:",
     dialogPendingNotice:
       "This plugin is currently planned and has not published a signed .kvpkg bundle yet.",
+    dialogOfflineNotice:
+      "Offline fallback catalog: live revocation checks are unavailable, so downloads and install commands are disabled for this entry.",
+    dialogUnverifiedNotice:
+      "This plugin lacks valid manifest and bundle SHA-256 digests, so downloads and install commands are disabled.",
     footerNote:
       "kveria.com · kvcs-labs/kveria-website · GPL-3.0-or-later Workbench + Apache-2.0 SDK",
   },
@@ -300,7 +312,7 @@ export const SITE_COPY: Readonly<Record<SiteLocale, SiteCopy>> = {
     pluginsSyncing: "正在从 plugins.kveria.com 同步在线目录与吊销清单…",
     pluginsStatusLive: "已从 plugins.kveria.com 实时同步",
     pluginsStatusFallback:
-      "离线回退快照（与 kveria-plugins/registry/catalog.v1.json 保持一致）",
+      "离线回退快照 — 无法校验吊销清单，已禁用下载与安装命令",
     pluginsCountLabel: "匹配插件数：",
     pluginsEmptyTitle: "未找到匹配的插件",
     pluginsEmptyBody: "请尝试清空搜索关键词或切换运行时与状态筛选条件。",
@@ -316,7 +328,10 @@ export const SITE_COPY: Readonly<Record<SiteLocale, SiteCopy>> = {
     pluginInspectInstall: "详情与安装",
     pluginBadgeVerified: "SHA-256 已校验",
     pluginBadgePending: "规划中",
+    pluginBadgeUnverified: "未校验",
+    pluginBadgeOffline: "离线 · 未校验",
     pluginBadgeRevoked: "已吊销",
+    pluginDownloadUnavailable: "无已校验下载",
     dialogClose: "关闭",
     dialogPluginId: "插件 ID",
     dialogVersion: "版本",
@@ -332,6 +347,10 @@ export const SITE_COPY: Readonly<Record<SiteLocale, SiteCopy>> = {
     dialogRevokedWarning: "该插件版本或包摘要已被吊销，已禁止下载与安装：",
     dialogPendingNotice:
       "该插件当前处于规划阶段，尚未发布经过 SHA-256 锁定的 .kvpkg 安装包。",
+    dialogOfflineNotice:
+      "离线回退目录无法校验实时吊销清单，已禁用该条目的下载链接与安装命令。",
+    dialogUnverifiedNotice:
+      "该插件缺少有效的 manifest 与 .kvpkg SHA-256 摘要，已禁用下载链接与安装命令。",
     footerNote:
       "kveria.com · kvcs-labs/kveria-website · GPL-3.0-or-later 本体 + Apache-2.0 SDK",
   },

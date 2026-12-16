@@ -92,6 +92,12 @@ export interface ResolvedPluginEntry {
   readonly sha256Valid: boolean;
   readonly revoked: boolean;
   readonly revocationReason: string | null;
+  readonly catalogSource: CatalogSourceMode;
+}
+
+/** Options for resolving a catalog snapshot into UI-ready entries. */
+export interface ResolveCatalogPluginsOptions {
+  readonly source?: CatalogSourceMode;
 }
 
 /** Resolved catalog payload returned by `fetchPluginCatalog` and `createFallbackCatalogState`. */
@@ -641,12 +647,15 @@ function sanitizeNetworkAllowRule(rawRule: unknown): string | null {
  *
  * @param catalog Validated plugin catalog.
  * @param revocationList Validated revocation list.
+ * @param options Optional resolution options such as the catalog source mode.
  * @returns Sanitized array of `ResolvedPluginEntry` records.
  */
 export function resolveCatalogPlugins(
   catalog: RegistryCatalog,
   revocationList: RevocationList,
+  options: ResolveCatalogPluginsOptions = {},
 ): readonly ResolvedPluginEntry[] {
+  const catalogSource = options.source ?? "live";
   return catalog.plugins.map((entry) => {
     const safeManifestUrl = sanitizeHttpsUrl(entry.manifestUrl);
     const candidateBundleUrl = sanitizeHttpsUrl(entry.bundleUrl);
@@ -691,8 +700,30 @@ export function resolveCatalogPlugins(
       sha256Valid,
       revoked: revocation !== null,
       revocationReason: revocation?.reason ?? null,
+      catalogSource,
     };
   });
+}
+
+/**
+ * Checks whether a resolved plugin entry is verified for download and
+ * hash-pinned installation. Entries are eligible only when they come from a
+ * live catalog with revocation checks, are active, are not revoked, have valid
+ * manifest and bundle SHA-256 digests, and expose a safe `.kvpkg` bundle URL.
+ *
+ * @param plugin Resolved plugin entry.
+ * @returns `true` only when the entry is live-verified and installable.
+ */
+export function isPluginInstallVerified(plugin: ResolvedPluginEntry): boolean {
+  return (
+    plugin.catalogSource === "live" &&
+    plugin.status === "active" &&
+    !plugin.revoked &&
+    plugin.sha256Valid &&
+    isValidSha256(plugin.manifest_sha256) &&
+    isValidSha256(plugin.bundle_sha256) &&
+    plugin.safeBundleUrl !== null
+  );
 }
 
 /**
@@ -711,6 +742,7 @@ export function createFallbackCatalogState(
     plugins: resolveCatalogPlugins(
       FALLBACK_PLUGIN_CATALOG,
       FALLBACK_REVOCATION_LIST,
+      { source: "fallback" },
     ),
     revocationsCount: FALLBACK_REVOCATION_LIST.revocations.length,
     errorMessage,
@@ -837,18 +869,17 @@ export function filterPlugins(
 
 /**
  * Builds a hash-pinned `@kveria/cli` install command for verified active `.kvpkg` plugins.
+ * Never emits an unpinned install command: unverified, planned, deprecated,
+ * revoked, or offline-fallback entries return `null`.
  *
  * @param plugin Resolved plugin entry.
- * @returns CLI command string, or `null` when the plugin is revoked or lacks a safe `.kvpkg` bundle.
+ * @returns CLI command string, or `null` when the plugin is not live-verified and installable.
  */
 export function buildPluginInstallCommand(
   plugin: ResolvedPluginEntry,
 ): string | null {
-  if (plugin.revoked || plugin.safeBundleUrl === null) {
+  if (!isPluginInstallVerified(plugin)) {
     return null;
   }
-  if (plugin.bundle_sha256 !== null) {
-    return `kveria plugin install ${plugin.safeBundleUrl} --expected-sha256 ${plugin.bundle_sha256}`;
-  }
-  return `kveria plugin install ${plugin.safeBundleUrl}`;
+  return `kveria plugin install ${plugin.safeBundleUrl} --expected-sha256 ${plugin.bundle_sha256}`;
 }

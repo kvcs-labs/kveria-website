@@ -13,6 +13,7 @@ import {
   fetchPluginCatalog,
   filterPlugins,
   formatShortSha256,
+  isPluginInstallVerified,
   type PluginCatalogState,
   type ResolvedPluginEntry,
   type RuntimeFilterValue,
@@ -215,8 +216,17 @@ export function WebsiteApp({
     return copy.pluginsStatusDeprecated;
   };
 
-  const selectedInstallCommand =
-    selectedPlugin !== null ? buildPluginInstallCommand(selectedPlugin) : null;
+  const isCatalogOffline = catalogState.source === "fallback";
+  const selectedPluginOffline =
+    selectedPlugin !== null &&
+    (isCatalogOffline || selectedPlugin.catalogSource === "fallback");
+  const selectedPluginVerified =
+    selectedPlugin !== null &&
+    !selectedPluginOffline &&
+    isPluginInstallVerified(selectedPlugin);
+  const selectedInstallCommand = selectedPluginVerified
+    ? buildPluginInstallCommand(selectedPlugin)
+    : null;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -544,16 +554,26 @@ export function WebsiteApp({
               {filteredPlugins.map((plugin) => {
                 const shortBundleSha = formatShortSha256(plugin.bundle_sha256);
                 const copyKey = `card-${plugin.id}`;
+                const isOffline =
+                  isCatalogOffline || plugin.catalogSource === "fallback";
+                const isVerified =
+                  !isOffline && isPluginInstallVerified(plugin);
                 const badgeClass = plugin.revoked
                   ? "site-badge-danger"
-                  : plugin.sha256Valid
-                    ? "site-badge-ok"
-                    : "site-badge-warn";
+                  : isOffline || plugin.status === "planned"
+                    ? "site-badge-warn"
+                    : plugin.sha256Valid
+                      ? "site-badge-ok"
+                      : "site-badge-warn";
                 const badgeLabel = plugin.revoked
                   ? copy.pluginBadgeRevoked
-                  : plugin.sha256Valid
-                    ? copy.pluginBadgeVerified
-                    : copy.pluginBadgePending;
+                  : isOffline
+                    ? copy.pluginBadgeOffline
+                    : plugin.status === "planned"
+                      ? copy.pluginBadgePending
+                      : plugin.sha256Valid
+                        ? copy.pluginBadgeVerified
+                        : copy.pluginBadgeUnverified;
 
                 return (
                   <article
@@ -642,7 +662,7 @@ export function WebsiteApp({
                       >
                         {copy.pluginInspectInstall}
                       </button>
-                      {!plugin.revoked && plugin.safeBundleUrl !== null && (
+                      {isVerified && plugin.safeBundleUrl !== null ? (
                         <a
                           href={plugin.safeBundleUrl}
                           download
@@ -651,6 +671,10 @@ export function WebsiteApp({
                         >
                           {copy.pluginDownloadKvpkg}
                         </a>
+                      ) : (
+                        <span className="site-muted text-xs">
+                          {copy.pluginDownloadUnavailable}
+                        </span>
                       )}
                     </div>
                   </article>
@@ -711,6 +735,27 @@ export function WebsiteApp({
                 {copy.dialogPendingNotice}
               </div>
             )}
+
+            {!selectedPlugin.revoked && selectedPluginOffline && (
+              <div
+                role="status"
+                className="site-badge-warn rounded-lg border p-3 text-xs"
+              >
+                {copy.dialogOfflineNotice}
+              </div>
+            )}
+
+            {!selectedPlugin.revoked &&
+              !selectedPluginOffline &&
+              selectedPlugin.status === "active" &&
+              !selectedPluginVerified && (
+                <div
+                  role="status"
+                  className="site-badge-warn rounded-lg border p-3 text-xs"
+                >
+                  {copy.dialogUnverifiedNotice}
+                </div>
+              )}
 
             <dl className="grid gap-3 sm:grid-cols-2 text-xs">
               <div className="site-surface-alt rounded-lg border p-3">
@@ -829,27 +874,32 @@ export function WebsiteApp({
             )}
 
             <div className="flex flex-wrap items-center gap-3 text-xs">
-              {!selectedPlugin.revoked &&
-                selectedPlugin.safeBundleUrl !== null && (
+              {selectedPluginVerified &&
+              selectedPlugin.safeBundleUrl !== null ? (
+                <a
+                  href={selectedPlugin.safeBundleUrl}
+                  download
+                  rel="noopener noreferrer"
+                  className="site-accent-btn rounded-lg border px-3 py-1.5 font-semibold"
+                >
+                  {copy.pluginDownloadKvpkg}
+                </a>
+              ) : (
+                <span className="site-muted">
+                  {copy.pluginDownloadUnavailable}
+                </span>
+              )}
+              {selectedPluginVerified &&
+                selectedPlugin.safeManifestUrl !== null && (
                   <a
-                    href={selectedPlugin.safeBundleUrl}
-                    download
+                    href={selectedPlugin.safeManifestUrl}
+                    target="_blank"
                     rel="noopener noreferrer"
-                    className="site-accent-btn rounded-lg border px-3 py-1.5 font-semibold"
+                    className="site-ghost-btn rounded-lg border px-3 py-1.5 font-medium"
                   >
-                    {copy.pluginDownloadKvpkg}
+                    {copy.dialogManifestUrl} ↗
                   </a>
                 )}
-              {selectedPlugin.safeManifestUrl !== null && (
-                <a
-                  href={selectedPlugin.safeManifestUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="site-ghost-btn rounded-lg border px-3 py-1.5 font-medium"
-                >
-                  {copy.dialogManifestUrl} ↗
-                </a>
-              )}
             </div>
           </div>
         )}

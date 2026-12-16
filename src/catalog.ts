@@ -31,6 +31,14 @@ export type RuntimeFilterValue = "all" | PluginRuntime;
 /** Filter option for status/revocation selection in the marketplace explorer. */
 export type StatusFilterValue = "all" | PluginStatus | "revoked";
 
+/** Effective merged manifest contributions mirrored in the registry catalog. */
+export interface PluginContributions {
+  readonly llmProviders?: readonly Readonly<Record<string, unknown>>[];
+  readonly fileViewers?: readonly Readonly<Record<string, unknown>>[];
+  readonly ingestors?: readonly Readonly<Record<string, unknown>>[];
+  readonly tools?: readonly Readonly<Record<string, unknown>>[];
+}
+
 /** Raw registry entry contract matching `kveria-plugins/registry/catalog.v1.json`. */
 export interface RegistryPluginEntry {
   readonly id: string;
@@ -49,6 +57,7 @@ export interface RegistryPluginEntry {
   readonly bundleUrl?: string;
   readonly manifest_sha256?: string;
   readonly bundle_sha256?: string;
+  readonly contributions?: PluginContributions;
 }
 
 /** Root catalog structure for `catalog.v1.json`. */
@@ -89,6 +98,7 @@ export interface ResolvedPluginEntry {
   readonly safeBundleUrl: string | null;
   readonly manifest_sha256: string | null;
   readonly bundle_sha256: string | null;
+  readonly contributions?: PluginContributions;
   readonly sha256Valid: boolean;
   readonly revoked: boolean;
   readonly revocationReason: string | null;
@@ -147,6 +157,13 @@ const ALLOWED_TRUST_LEVELS = new Set<PluginTrustLevel>([
   "verified",
   "community",
 ]);
+const CONTRIBUTION_KEYS = [
+  "llmProviders",
+  "fileViewers",
+  "ingestors",
+  "tools",
+] as const;
+type ContributionKey = (typeof CONTRIBUTION_KEYS)[number];
 
 /**
  * Deterministic offline fallback catalog mirroring `kveria-plugins/registry/catalog.v1.json`.
@@ -176,6 +193,24 @@ export const FALLBACK_PLUGIN_CATALOG: RegistryCatalog = {
         "5dc1dbab38c923008abdd0c70cc00db2c281e85f18b5d875e812ba3dc91fe79d",
       bundle_sha256:
         "81403559371d9337e30952aecf8c626e8d51e98e53f8af058a62257f0e47843d",
+      contributions: {
+        llmProviders: [
+          {
+            id: "openai-compatible",
+            label: "OpenAI-Compatible Custom Provider",
+            models: ["gpt-4o-mini"],
+            capabilities: 7,
+            featureFlags: {
+              streaming: true,
+              toolCalling: true,
+              embeddings: true,
+            },
+            kind: "cloud",
+            baseUrl: "https://api.openai.com/v1",
+            method: "llm.complete",
+          },
+        ],
+      },
     },
     {
       id: "official.markdown-vault-ingestor",
@@ -198,6 +233,17 @@ export const FALLBACK_PLUGIN_CATALOG: RegistryCatalog = {
         "2e4640badc4279b5dc201495d2c921489624ca20306ab8d731f21135905c33e8",
       bundle_sha256:
         "dac7521f928dbc7e6da03c7f553fce496619bbe02c58c07ae67c2ca869804ee1",
+      contributions: {
+        ingestors: [
+          {
+            id: "markdown-sections",
+            label: "Markdown Vault Span Ingestor",
+            extensions: [".md", ".markdown"],
+            mediaTypes: ["text/markdown", "text/plain"],
+            method: "ingestor.ingest",
+          },
+        ],
+      },
     },
     {
       id: "official.csv-table-viewer",
@@ -219,6 +265,19 @@ export const FALLBACK_PLUGIN_CATALOG: RegistryCatalog = {
         "28521f058d0fa365a92f484f8b6335e0d0ff63fea6a6be348982601e88b05dd3",
       bundle_sha256:
         "dc41d204bc281f658796555836466d4f673890026074974c8d3e77db14b8216a",
+      contributions: {
+        fileViewers: [
+          {
+            id: "csv-table",
+            label: "CSV Table Viewer",
+            extensions: [".csv", ".tsv"],
+            mediaTypes: ["text/csv", "text/tab-separated-values"],
+            panelKind: "file-viewer",
+            readOnly: true,
+            method: "viewer.render",
+          },
+        ],
+      },
     },
     {
       id: "official.subtitle-transcript-ingestor",
@@ -241,6 +300,17 @@ export const FALLBACK_PLUGIN_CATALOG: RegistryCatalog = {
         "fca519f95b955e515535b80bd0da967ba6699aa99d06e80d12554c1c1925d063",
       bundle_sha256:
         "b1fecf9b5702994dec012a868c309843d7543d9524cfdd2615bf22a0cd0478c7",
+      contributions: {
+        ingestors: [
+          {
+            id: "subtitle-transcript",
+            label: "Subtitle Transcript Ingestor",
+            extensions: [".srt", ".vtt"],
+            mediaTypes: ["application/x-subrip", "text/vtt", "text/plain"],
+            method: "ingestor.ingest",
+          },
+        ],
+      },
     },
     {
       id: "official.mixu-narrative",
@@ -261,7 +331,98 @@ export const FALLBACK_PLUGIN_CATALOG: RegistryCatalog = {
       manifest_sha256:
         "601b4e592be0da782822f8faab5d269097824576b132609d33f6412d598b0b63",
       bundle_sha256:
-        "e49ebba492abc21c78f86d61268fb28547c58d303e5758ec4a132386f69d4776",
+        "541e775ea4cdc6a16a145a24e8cedca92305b34609dc086d79c97fa9bd4d4ce9",
+      contributions: {
+        fileViewers: [
+          {
+            id: "narrative-graph",
+            label: "Mixu Narrative Graph Inspector",
+            extensions: [".narrative.json", ".mixu.json"],
+            mediaTypes: [
+              "application/vnd.mixu.narrative-graph+json",
+              "application/json",
+            ],
+            panelKind: "custom-panel",
+            readOnly: true,
+            method: "viewer.render",
+          },
+        ],
+        tools: [
+          {
+            name: "mixu_narrative_query",
+            description:
+              "Project a spoiler-safe Mixu narrative graph slice at a reader reveal horizon and query visible entities, assertions, events, identity links, scopes, and reader overlays.",
+            inputSchema: {
+              type: "object",
+              additionalProperties: false,
+              required: ["graph", "horizon"],
+              properties: {
+                graph: {
+                  description:
+                    "Mixu narrative graph v1 object or JSON string containing entities, entity_names, evidence_anchors, assertions, assertion_transitions, identity_links, events, scopes, and optional user_overlays.",
+                  oneOf: [
+                    {
+                      type: "object",
+                    },
+                    {
+                      type: "string",
+                      minLength: 1,
+                    },
+                  ],
+                },
+                horizon: {
+                  type: "integer",
+                  minimum: 0,
+                  description:
+                    "Reader reveal ordinal (r) bounding all projected records.",
+                },
+                charOffset: {
+                  type: "integer",
+                  minimum: 0,
+                  description:
+                    "Optional character offset inside the boundary reveal window for reveal_char_end gating.",
+                },
+                scopeId: {
+                  type: "string",
+                  minLength: 1,
+                  description:
+                    "Optional exact narrative scope identifier filter (for example scope:main or scope:inner/doc_1).",
+                },
+                query: {
+                  type: "string",
+                  maxLength: 512,
+                  description:
+                    "Optional lexical query matched against visible names, labels, predicates, qualifiers, and timestamps.",
+                },
+                kind: {
+                  type: "string",
+                  enum: [
+                    "all",
+                    "entity",
+                    "assertion",
+                    "event",
+                    "scope",
+                    "identity_link",
+                    "overlay",
+                  ],
+                  description: "Optional record category filter.",
+                },
+                limit: {
+                  type: "integer",
+                  minimum: 1,
+                  maximum: 100,
+                  description:
+                    "Maximum number of ranked visible records returned (default 20, cap 100).",
+                },
+              },
+            },
+            requiredCapabilities: ["vault:read"],
+            operationKind: "vault_read",
+            requiresApproval: false,
+            method: "tool.execute",
+          },
+        ],
+      },
     },
   ],
 };
@@ -300,6 +461,57 @@ function hasControlChar(value: string): boolean {
     }
   }
   return false;
+}
+
+function cloneJsonValue(value: unknown): unknown {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneJsonValue(item));
+  }
+  if (isRecord(value)) {
+    const cloned: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      cloned[key] = cloneJsonValue(item);
+    }
+    return cloned;
+  }
+  throw new Error("Plugin contributions must contain only JSON values.");
+}
+
+function parsePluginContributions(
+  raw: unknown,
+): PluginContributions | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (!isRecord(raw)) {
+    throw new Error("Plugin contributions must be an object.");
+  }
+  const parsed: {
+    [K in ContributionKey]?: readonly Record<string, unknown>[];
+  } = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!CONTRIBUTION_KEYS.includes(key as ContributionKey)) {
+      throw new Error(`Unsupported plugin contributions field: ${key}`);
+    }
+    if (!Array.isArray(value)) {
+      throw new Error(`Expected array for plugin contributions.${key}.`);
+    }
+    parsed[key as ContributionKey] = value.map((item) => {
+      if (!isRecord(item)) {
+        throw new Error(`Expected object item in plugin contributions.${key}.`);
+      }
+      return cloneJsonValue(item) as Record<string, unknown>;
+    });
+  }
+  return parsed;
 }
 
 /**
@@ -486,6 +698,7 @@ export function parseRegistryCatalog(raw: unknown): RegistryCatalog {
           : undefined,
       bundle_sha256:
         typeof item.bundle_sha256 === "string" ? item.bundle_sha256 : undefined,
+      contributions: parsePluginContributions(item.contributions),
     });
   }
 
@@ -697,6 +910,7 @@ export function resolveCatalogPlugins(
       safeBundleUrl,
       manifest_sha256: manifestSha,
       bundle_sha256: bundleSha,
+      contributions: entry.contributions,
       sha256Valid,
       revoked: revocation !== null,
       revocationReason: revocation?.reason ?? null,

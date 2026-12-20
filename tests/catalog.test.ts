@@ -146,13 +146,28 @@ describe("Plugin Catalog & Revocation Validation", () => {
     expect(mixu?.capabilities).toEqual(["vault:read", "ui:panel"]);
     expect(mixu?.safeNetworkAllow).toEqual([]);
     expect(mixu?.manifest_sha256).toBe(
-      "601b4e592be0da782822f8faab5d269097824576b132609d33f6412d598b0b63",
+      "68d88ce69489939a33185cb17528408f24d04f858a722f545ae0da995e925d0a",
     );
     expect(mixu?.bundle_sha256).toBe(
-      "541e775ea4cdc6a16a145a24e8cedca92305b34609dc086d79c97fa9bd4d4ce9",
+      "387d4d2885ddd37bc7d419afc9032029b49753a2b00d7d117ca4e1da784d1510",
     );
     expect(mixu?.sha256Valid).toBe(true);
     expect(mixu?.contributions?.fileViewers?.[0]?.id).toBe("narrative-graph");
+    expect(mixu?.contributions?.fileViewers?.[0]?.panelKind).toBe(
+      "canvas-projection",
+    );
+    expect(mixu?.contributions?.fileViewers?.[0]?.projection).toEqual({
+      method: "canvas.project",
+      timeoutMs: 10000,
+      maxPayloadBytes: 4194304,
+    });
+    expect(mixu?.contributions?.canvasNodes?.map((node) => node.type)).toEqual([
+      "mixu.scope",
+      "mixu.entity",
+      "mixu.assertion",
+      "mixu.event",
+      "mixu.overlay",
+    ]);
     expect(mixu?.contributions?.tools?.[0]?.name).toBe("mixu_narrative_query");
     expect(mixu?.safeBundleUrl).toBe(
       "https://plugins.kveria.com/bundles/official.mixu-narrative/0.1.0/official.mixu-narrative-0.1.0.kvpkg",
@@ -198,9 +213,9 @@ describe("Plugin Catalog & Revocation Validation", () => {
       },
       "official.mixu-narrative": {
         manifest:
-          "601b4e592be0da782822f8faab5d269097824576b132609d33f6412d598b0b63",
+          "68d88ce69489939a33185cb17528408f24d04f858a722f545ae0da995e925d0a",
         bundle:
-          "541e775ea4cdc6a16a145a24e8cedca92305b34609dc086d79c97fa9bd4d4ce9",
+          "387d4d2885ddd37bc7d419afc9032029b49753a2b00d7d117ca4e1da784d1510",
       },
     };
 

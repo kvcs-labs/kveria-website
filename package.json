@@ -1,6 +1,6 @@
 {
   "name": "kveria-website",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "description": "Official Kveria website, R2-synced documentation portal, and plugin marketplace explorer.",
   "license": "Apache-2.0",
